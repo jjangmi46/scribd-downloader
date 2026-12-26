@@ -128,6 +128,58 @@ The rest of this page documents the Python program, which supports Scribd only.
 
 ## Usage
 
+### Export Scribd search results to CSV
+
+```powershell
+python scribd_search.py "masterclass patisserie" -o results.csv
+```
+
+Chrome follows the search result pages and saves one row per document in search order. The UTF-8 CSV has the columns `title`, `uploader`, `upload_date`, and `url`. English upload dates use `YYYY-MM-DD`. If an uploader or upload date is absent from the search result, its cell is blank. Use `--show-browser` to see the Chrome window during collection.
+
+If collection fails after some results are available, they are saved as `results.partial.csv` and the command exits with an error. This also happens if Scribd reports more results than it makes available through pagination.
+
+If Scribd returns HTTP 429, the command saves the rows collected for the current search and stops sending search requests. Run the command again later.
+
+For multiple searches, put one query per line in a UTF-8 file. This command saves a separate CSV for each search in the `results` folder. It continues to the next search after other collection errors.
+
+```powershell
+python scribd_search.py --queries-file .\검색어 -o results
+```
+
+To export the results contained in a saved HTML page, run:
+
+```powershell
+python scribd_search.py --html searchresult.html -o sample-results.csv
+```
+
+### Export Scribd recommendations
+
+Use the search CSVs as input to export the links in each document's **You might also like** section.
+
+```powershell
+python scribd_recommendations.py .\results -o recommendations.csv --limit 10
+```
+
+The CSV records the source title and URL, the recommendation rank, and the recommended title and URL. Each source document is visited once even if it appears in several search CSVs. A recommendation that appears under several sources keeps one row per source.
+
+Keep `recommendations.sqlite3` next to the CSV and run the same command to continue with the next batch. The tool waits 10 seconds between documents by default and saves progress before stopping on HTTP 429. If a recommendation section does not appear before the timeout, that document stays pending and is retried after the unvisited documents. Omit `--limit` to process all remaining source documents in the run.
+
+### Collect links while browsing with Tampermonkey
+
+Install [scribd-link-collector.user.js](scribd-link-collector.user.js) in Tampermonkey on Chrome or Edge. The script reads the links already displayed on search pages, document pages, the **Uploads** section on a user's profile, and the full **Uploads** page. On the full uploads page, click Scribd's **Load more** to make additional uploads available to the collector.
+
+- **목록 가져오기** loads existing search CSVs and text lists so their documents are marked as saved. Multiple files can be selected at once.
+- Cards marked **신규** are selected by default. Use **제외** to keep a card out of future saves across Scribd pages, or **제외됨 · 복원** to select it again. The panel shows how many links were already saved when the page opened.
+- Turn on **선택한 신규만 저장** to queue only the cards where you click **추가**. Use **추가 취소** to remove a card from the queue. The mode persists across pages, and the queue survives both navigation and mode changes. Links leave the queue when saved.
+- On document pages, use **하위 보류 개수** to choose how many recommendations at the bottom of the list to hold. The default is 20, and the chosen number persists across documents. Check **하위 N개 포함** to make all of them eligible on the current document, or click **추가** on an individual held card in either mode. Explicitly queued links stay selected across pages and mode changes until you save or cancel them.
+- **CSV 업데이트** creates `scribd-links.csv` on the first save and updates the same file on later saves. The panel counts queued links from other pages as well. Use **기존 CSV 연결** to select a master CSV. Chrome may ask to reconnect the same file on a different Scribd subdomain or after file permission expires.
+
+Documents are matched by Scribd ID. Exclusions are remembered in Tampermonkey, and the CSV contains the saved links.
+
+If the panel is missing in Chrome or Edge, check that Tampermonkey has [permission to run userscripts](https://www.tampermonkey.net/faq.php?locale=en&q=Q209) and site access for the Scribd address, then reload the page. The browser asks for local file permission when you select a CSV.
+
+### Download documents
+
 1. **Run the script**
    ```bash
    python scribd-downloader.py
